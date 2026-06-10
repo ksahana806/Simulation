@@ -1,0 +1,393 @@
+
+<style>
+  .app-card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:.75rem .9rem;cursor:pointer;transition:border-color .2s,transform .15s}
+  .app-card:hover{border-color:var(--color-border-primary);transform:translateY(-1px)}
+  .app-card.active{border:1.5px solid var(--color-border-info)}
+  .badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:var(--border-radius-md);font-weight:500}
+  .b-blue{background:#E6F1FB;color:#185FA5}.b-teal{background:#E1F5EE;color:#0F6E56}
+  .b-green{background:#EAF3DE;color:#3B6D11}.b-amber{background:#FAEEDA;color:#854F0B}
+  .b-purple{background:#EEEDFE;color:#3C3489}
+  .srow{display:flex;align-items:center;gap:9px;margin:6px 0;font-size:13px;color:var(--color-text-secondary)}
+  .srow input{flex:1}.val{min-width:46px;text-align:right;font-weight:500;color:var(--color-text-primary);font-size:13px}
+  .metric{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:.5rem .8rem;text-align:center}
+  .metric .num{font-size:18px;font-weight:500;color:var(--color-text-primary)}
+  .metric .lbl{font-size:11px;color:var(--color-text-secondary);margin-top:1px}
+  .panel{background:var(--color-background-secondary);border-radius:var(--border-radius-lg);padding:.9rem;margin-top:.6rem}
+  canvas{display:block;width:100%}
+  .sec-title{font-size:11px;font-weight:500;color:var(--color-text-secondary);margin-bottom:.5rem;letter-spacing:.03em}
+  .chart-wrap{border-radius:var(--border-radius-md);overflow:hidden;background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);padding:.75rem}
+</style>
+
+<h2 class="sr-only">Laser environmental monitoring simulation with live charts for air, water (TDS/TSS), soil (pH/LIBS), LiDAR, and UV sensing</h2>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:.8rem">
+  <div class="app-card active" id="card-air" onclick="setApp('air')">
+    <div style="font-size:12px;font-weight:500;margin-bottom:3px"><i class="ti ti-wind" aria-hidden="true" style="font-size:14px;margin-right:3px"></i>Air quality</div>
+    <span class="badge b-blue">DIAL</span>
+  </div>
+  <div class="app-card" id="card-water" onclick="setApp('water')">
+    <div style="font-size:12px;font-weight:500;margin-bottom:3px"><i class="ti ti-droplet" aria-hidden="true" style="font-size:14px;margin-right:3px"></i>Water</div>
+    <span class="badge b-teal">TDS · TSS · LIF</span>
+  </div>
+  <div class="app-card" id="card-soil" onclick="setApp('soil')">
+    <div style="font-size:12px;font-weight:500;margin-bottom:3px"><i class="ti ti-plant" aria-hidden="true" style="font-size:14px;margin-right:3px"></i>Soil</div>
+    <span class="badge b-green">pH · LIBS</span>
+  </div>
+  <div class="app-card" id="card-lidar" onclick="setApp('lidar')">
+    <div style="font-size:12px;font-weight:500;margin-bottom:3px"><i class="ti ti-mountain" aria-hidden="true" style="font-size:14px;margin-right:3px"></i>LiDAR</div>
+    <span class="badge b-blue">Terrain</span>
+  </div>
+  <div class="app-card" id="card-uv" onclick="setApp('uv')">
+    <div style="font-size:12px;font-weight:500;margin-bottom:3px"><i class="ti ti-sun" aria-hidden="true" style="font-size:14px;margin-right:3px"></i>Solar / UV</div>
+    <span class="badge b-amber">UV-LiDAR</span>
+  </div>
+</div>
+
+<div id="app-desc" style="font-size:12px;color:var(--color-text-secondary);margin-bottom:.7rem;line-height:1.55"></div>
+
+<div style="display:grid;grid-template-columns:200px 1fr;gap:10px;margin-bottom:.8rem">
+  <div class="panel">
+    <div class="sec-title">LASER PARAMS</div>
+    <div class="srow"><span style="min-width:62px">Power (mW)</span><input type="range" id="sl-power" min="10" max="2000" value="500" step="10" oninput="update()"><span class="val" id="v-power">500</span></div>
+    <div class="srow"><span style="min-width:62px">Wavelength</span><input type="range" id="sl-wave" min="200" max="1600" value="532" step="1" oninput="update()"><span class="val" id="v-wave">532nm</span></div>
+    <div class="srow"><span style="min-width:62px">Pulse (Hz)</span><input type="range" id="sl-pulse" min="1" max="100" value="20" step="1" oninput="update()"><span class="val" id="v-pulse">20</span></div>
+    <div class="srow"><span style="min-width:62px">Range (m)</span><input type="range" id="sl-range" min="1" max="5000" value="500" step="1" oninput="update()"><span class="val" id="v-range">500</span></div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;align-content:start">
+    <div class="metric"><div class="num" id="m1">-</div><div class="lbl" id="m1l">Sensitivity</div></div>
+    <div class="metric"><div class="num" id="m2">-</div><div class="lbl" id="m2l">Resolution</div></div>
+    <div class="metric"><div class="num" id="m3">-</div><div class="lbl" id="m3l">Det. limit</div></div>
+    <div class="metric"><div class="num" id="m4">-</div><div class="lbl" id="m4l">Coverage</div></div>
+    <div class="metric" id="m5box" style="display:none"><div class="num" id="m5">-</div><div class="lbl" id="m5l">TDS (mg/L)</div></div>
+    <div class="metric" id="m6box" style="display:none"><div class="num" id="m6">-</div><div class="lbl" id="m6l">TSS (mg/L)</div></div>
+    <div class="metric" id="m7box" style="display:none"><div class="num" id="m7">-</div><div class="lbl" id="m7l">pH</div></div>
+    <div class="metric" id="m8box" style="display:none"><div class="num" id="m8">-</div><div class="lbl" id="m8l">Status</div></div>
+  </div>
+</div>
+
+<canvas id="sim-canvas" height="190" style="border-radius:var(--border-radius-md)"></canvas>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:.9rem">
+  <div class="chart-wrap">
+    <div class="sec-title" id="chart1-title">NOₓ CONCENTRATION (ppb)</div>
+    <div style="position:relative;height:160px"><canvas id="chart1" role="img" aria-label="Time-series chart of primary environmental parameter"></canvas></div>
+  </div>
+  <div class="chart-wrap">
+    <div class="sec-title" id="chart2-title">SO₂ CONCENTRATION (ppb)</div>
+    <div style="position:relative;height:160px"><canvas id="chart2" role="img" aria-label="Time-series chart of secondary environmental parameter"></canvas></div>
+  </div>
+</div>
+
+<div style="margin-top:.7rem;display:flex;gap:7px;flex-wrap:wrap">
+  <button onclick="sendPrompt('How does DIAL detect NOx and SO2 in air?')" style="font-size:12px">Air DIAL ↗</button>
+  <button onclick="sendPrompt('How does laser LIF measure TDS and TSS in water bodies?')" style="font-size:12px">Water TDS/TSS ↗</button>
+  <button onclick="sendPrompt('How does LIBS measure soil pH and heavy metals?')" style="font-size:12px">Soil pH & LIBS ↗</button>
+  <button onclick="sendPrompt('How does UV LiDAR measure ozone and solar radiation?')" style="font-size:12px">UV ozone ↗</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const APPS = {
+  air:{
+    desc:'DIAL (Differential Absorption LiDAR) fires two wavelengths into the plume. The absorption ratio reveals NOₓ, SO₂, CH₄ concentrations remotely. LIBS analyses aerosol composition.',
+    wave:308,power:800,pulse:10,range:2000,
+    m1l:'Sensitivity',m2l:'Resolution',m3l:'Det. limit',m4l:'Coverage',
+    extraMetrics:false,
+    c1title:'NOₓ CONCENTRATION (ppb)',c2title:'SO₂ CONCENTRATION (ppb)',
+    c1color:'#378ADD',c2color:'#E24B4A',
+    c1unit:'ppb',c2unit:'ppb',
+    c1base:60,c2base:30,
+    draw:'air'
+  },
+  water:{
+    desc:'Laser-Induced Fluorescence (LIF) and Raman spectroscopy probe water for organics, algae, and pollutants. Laser backscatter quantifies TDS (Total Dissolved Solids) and TSS (Total Suspended Solids) without contact.',
+    wave:355,power:400,pulse:30,range:50,
+    m1l:'Sensitivity',m2l:'Resolution',m3l:'Det. limit',m4l:'Depth (m)',
+    extraMetrics:true,
+    m5l:'TDS (mg/L)',m6l:'TSS (mg/L)',m7l:'Turbidity NTU',m8l:'Quality',
+    c1title:'TDS — TOTAL DISSOLVED SOLIDS (mg/L)',c2title:'TSS — TOTAL SUSPENDED SOLIDS (mg/L)',
+    c1color:'#1D9E75',c2color:'#378ADD',
+    c1unit:'mg/L',c2unit:'mg/L',
+    c1base:320,c2base:85,
+    draw:'water'
+  },
+  soil:{
+    desc:'LIBS fires nanosecond pulses creating micro-plasma on the soil surface. The emission spectrum fingerprints heavy metals and organic carbon instantly. Laser-induced pH sensing uses fluorescence shifts from indicator compounds.',
+    wave:1064,power:1500,pulse:5,range:1,
+    m1l:'Sensitivity',m2l:'Depth (mm)',m3l:'Det. limit',m4l:'Elements',
+    extraMetrics:true,
+    m5l:'pH value',m6l:'Organic C%',m7l:'Moisture %',m8l:'Soil class',
+    c1title:'SOIL pH PROFILE (depth vs pH)',c2title:'HEAVY METAL INTENSITY (a.u.)',
+    c1color:'#639922',c2color:'#EF9F27',
+    c1unit:'',c2unit:'a.u.',
+    c1base:6.5,c2base:220,
+    draw:'soil'
+  },
+  lidar:{
+    desc:'Pulsed Time-of-Flight LiDAR (1064 nm) builds dense 3D point clouds of terrain, vegetation canopy, and coastlines. Used for flood risk, forest biomass, and glacial retreat monitoring.',
+    wave:1064,power:200,pulse:50,range:3000,
+    m1l:'Sensitivity',m2l:'Resolution',m3l:'Vert. acc.',m4l:'Coverage',
+    extraMetrics:false,
+    c1title:'TERRAIN ELEVATION PROFILE (m)',c2title:'CANOPY HEIGHT DENSITY (%)',
+    c1color:'#85B7EB',c2color:'#5DCAA5',
+    c1unit:'m',c2unit:'%',
+    c1base:140,c2base:60,
+    draw:'lidar'
+  },
+  uv:{
+    desc:'UV-LiDAR (266 nm) probes the atmosphere for ozone (O₃) and aerosols. Raman returns reveal vertical humidity profiles. Ground sensors measure UV-B irradiance for photochemical smog and health-risk assessments.',
+    wave:266,power:600,pulse:20,range:10000,
+    m1l:'Sensitivity',m2l:'Resolution',m3l:'O₃ limit',m4l:'Altitude (km)',
+    extraMetrics:false,
+    c1title:'UV INDEX (hourly)',c2title:'O₃ COLUMN (DU)',
+    c1color:'#7F77DD',c2color:'#FAC775',
+    c1unit:'',c2unit:'DU',
+    c1base:5,c2base:280,
+    draw:'uv'
+  }
+};
+
+let current='air', af=0, rafId=null;
+let chart1=null, chart2=null;
+const TLEN=12;
+let hist1=[], hist2=[];
+
+function initHist(app){
+  const a=APPS[app];
+  hist1=[]; hist2=[];
+  for(let i=0;i<TLEN;i++){
+    hist1.push(+(a.c1base + (Math.random()-.5)*a.c1base*0.18).toFixed(2));
+    hist2.push(+(a.c2base + (Math.random()-.5)*a.c2base*0.18).toFixed(2));
+  }
+}
+
+function makeLabels(){return Array.from({length:TLEN},(_,i)=>{const d=new Date(Date.now()-(TLEN-1-i)*5000);return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0')+':'+d.getSeconds().toString().padStart(2,'0')});}
+
+function buildCharts(){
+  const a=APPS[current];
+  if(chart1){chart1.destroy();chart1=null;}
+  if(chart2){chart2.destroy();chart2=null;}
+  const opts=(col)=>({responsive:true,maintainAspectRatio:false,animation:{duration:300},plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:9},maxRotation:0,autoSkip:true,maxTicksLimit:6},grid:{color:'rgba(128,128,128,0.1)'}},y:{ticks:{font:{size:10}},grid:{color:'rgba(128,128,128,0.1)'}}}});
+  chart1=new Chart(document.getElementById('chart1'),{type:'line',data:{labels:makeLabels(),datasets:[{label:a.c1title,data:hist1,borderColor:a.c1color,backgroundColor:a.c1color+'22',borderWidth:2,pointRadius:2,fill:true,tension:0.35}]},options:opts(a.c1color)});
+  chart2=new Chart(document.getElementById('chart2'),{type:'line',data:{labels:makeLabels(),datasets:[{label:a.c2title,data:hist2,borderColor:a.c2color,backgroundColor:a.c2color+'22',borderWidth:2,pointRadius:2,fill:true,tension:0.35}]},options:opts(a.c2color)});
+}
+
+function pushChartData(){
+  const a=APPS[current];
+  const P=+document.getElementById('sl-power').value;
+  const factor=P/800;
+  const v1=+(a.c1base*factor + (Math.random()-.5)*a.c1base*0.15).toFixed(2);
+  const v2=+(a.c2base*factor + (Math.random()-.5)*a.c2base*0.15).toFixed(2);
+  hist1.push(v1); hist1=hist1.slice(-TLEN);
+  hist2.push(v2); hist2=hist2.slice(-TLEN);
+  if(chart1){chart1.data.labels=makeLabels();chart1.data.datasets[0].data=hist1;chart1.update('none');}
+  if(chart2){chart2.data.labels=makeLabels();chart2.data.datasets[0].data=hist2;chart2.update('none');}
+}
+
+function setApp(id){
+  current=id;
+  Object.keys(APPS).forEach(k=>document.getElementById('card-'+k).classList.toggle('active',k===id));
+  const a=APPS[id];
+  document.getElementById('app-desc').textContent=a.desc;
+  document.getElementById('sl-wave').value=a.wave;
+  document.getElementById('sl-power').value=a.power;
+  document.getElementById('sl-pulse').value=a.pulse;
+  document.getElementById('sl-range').value=a.range;
+  document.getElementById('m1l').textContent=a.m1l;
+  document.getElementById('m2l').textContent=a.m2l;
+  document.getElementById('m3l').textContent=a.m3l;
+  document.getElementById('m4l').textContent=a.m4l;
+  document.getElementById('chart1-title').textContent=a.c1title;
+  document.getElementById('chart2-title').textContent=a.c2title;
+  ['m5box','m6box','m7box','m8box'].forEach(id=>document.getElementById(id).style.display=a.extraMetrics?'block':'none');
+  if(a.extraMetrics){
+    document.getElementById('m5l').textContent=a.m5l;
+    document.getElementById('m6l').textContent=a.m6l;
+    document.getElementById('m7l').textContent=a.m7l;
+    document.getElementById('m8l').textContent=a.m8l;
+  }
+  initHist(id);
+  buildCharts();
+  update();
+}
+
+function update(){
+  const P=+document.getElementById('sl-power').value;
+  const W=+document.getElementById('sl-wave').value;
+  const pulse=+document.getElementById('sl-pulse').value;
+  const R=+document.getElementById('sl-range').value;
+  document.getElementById('v-power').textContent=P;
+  document.getElementById('v-wave').textContent=W+'nm';
+  document.getElementById('v-pulse').textContent=pulse;
+  document.getElementById('v-range').textContent=R>999?(R/1000).toFixed(1)+'k':R;
+  const sens=Math.min(99,Math.round(30+P/40+pulse*0.4));
+  const res=+(0.5+5000/R).toFixed(1);
+  const det=+(0.01+200/P).toFixed(2);
+  const cov=R>1000?Math.round(R*0.01)+'km²':R+'m';
+  document.getElementById('m1').textContent=sens+'%';
+  document.getElementById('m2').textContent=res+'m';
+  document.getElementById('m3').textContent=det+' ppb';
+  document.getElementById('m4').textContent=cov;
+  if(current==='water'){
+    const tds=Math.round(150+P/5);
+    const tss=Math.round(30+P/15);
+    const turb=+(tss*0.8).toFixed(1);
+    const q=tds<300&&tss<50?'Clean':tds<500&&tss<150?'Moderate':'Polluted';
+    document.getElementById('m5').textContent=tds;
+    document.getElementById('m6').textContent=tss;
+    document.getElementById('m7').textContent=turb;
+    document.getElementById('m8').textContent=q;
+    document.getElementById('m8').style.color=q==='Clean'?'#0F6E56':q==='Moderate'?'#854F0B':'#A32D2D';
+  }
+  if(current==='soil'){
+    const ph=+(5.5+P/2000*2.5).toFixed(1);
+    const oc=+(1.2+P/1000).toFixed(1);
+    const moist=Math.round(15+P/100);
+    const cls=ph<5.5?'Acidic':ph<7?'Neutral':ph<8?'Alkaline':'Basic';
+    document.getElementById('m5').textContent=ph;
+    document.getElementById('m6').textContent=oc+'%';
+    document.getElementById('m7').textContent=moist+'%';
+    document.getElementById('m8').textContent=cls;
+    document.getElementById('m8').style.color=cls==='Neutral'?'#0F6E56':cls==='Acidic'?'#A32D2D':'#854F0B';
+  }
+}
+
+function getCtx(){
+  const c=document.getElementById('sim-canvas');
+  c.width=(c.offsetWidth||680)*(devicePixelRatio||1);
+  c.height=190*(devicePixelRatio||1);
+  const ctx=c.getContext('2d');
+  ctx.scale(devicePixelRatio||1,devicePixelRatio||1);
+  return{ctx,W:c.offsetWidth||680,H:190};
+}
+
+function lbl(ctx,text,x,y){ctx.fillStyle='#888780';ctx.font='11px sans-serif';ctx.fillText(text,x,y);}
+
+function beam(ctx,x1,y1,x2,y2,col,w=2){
+  ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,0.45)';ctx.lineWidth=w*0.3;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  ctx.restore();
+}
+
+function drawAir(ctx,W,H){
+  af=(af+1)%90;
+  const P=+document.getElementById('sl-power').value;
+  ctx.fillStyle=`rgba(100,120,160,${Math.min(0.2,P/6000)})`;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#3B6D11';ctx.beginPath();ctx.roundRect(0,H-30,W,30,0);ctx.fill();
+  [[100,H-30],[220,H-30],[340,H-30]].forEach(([sx,sy])=>{
+    ctx.fillStyle='#444441';ctx.fillRect(sx-9,sy-52,18,52);
+    for(let i=0;i<5;i++){const t=(af*0.7+i*18)%70;ctx.save();ctx.globalAlpha=Math.max(0,0.28-t*0.004);ctx.fillStyle='#B4B2A9';ctx.beginPath();ctx.arc(sx+Math.sin(t*0.09+i)*12,sy-52-t*0.75,7+t*0.22,0,Math.PI*2);ctx.fill();ctx.restore();}
+  });
+  const dx=W-80,dy=48;
+  ctx.fillStyle='#0C447C';ctx.beginPath();ctx.roundRect(dx-18,dy-12,36,24,6);ctx.fill();
+  beam(ctx,dx,dy,[220,H-55][0]||220,H-55,'#378ADD',2);
+  ctx.save();ctx.strokeStyle='#B5D4F4';ctx.lineWidth=1.1;ctx.setLineDash([5,5]);ctx.lineDashOffset=-(af*2)%20;ctx.beginPath();ctx.moveTo(220,H-55);ctx.lineTo(dx,dy+5);ctx.stroke();ctx.restore();
+  const gas=Math.round(30+P/25);
+  ctx.fillStyle='#E6F1FB';ctx.beginPath();ctx.roundRect(W-115,72,72,38,6);ctx.fill();
+  ctx.fillStyle='#185FA5';ctx.font='10px sans-serif';ctx.fillText('NOₓ level',W-110,86);
+  ctx.fillStyle=gas>120?'#A32D2D':'#185FA5';ctx.font='bold 13px sans-serif';ctx.fillText(gas+' ppb',W-110,104);
+  lbl(ctx,'DIAL sensor',dx+22,dy-4);lbl(ctx,'Probe beam',dx-140,dy-16);lbl(ctx,'Backscatter return',dx-160,dy+12);lbl(ctx,'Emission stacks',55,H-36);
+}
+
+function drawWater(ctx,W,H){
+  af=(af+1)%80;
+  const P=+document.getElementById('sl-power').value;
+  ctx.fillStyle='#042C53';ctx.beginPath();ctx.roundRect(35,52,W-70,125,8);ctx.fill();
+  ctx.fillStyle='#185FA5';ctx.beginPath();ctx.roundRect(35,52,W-70,35,8);ctx.fill();
+  for(let i=0;i<5;i++){const wx=60+i*((W-100)/4),wy=62+Math.sin((af*0.08+i*0.9))*5;ctx.fillStyle='rgba(180,210,240,0.16)';ctx.beginPath();ctx.ellipse(wx,wy,25,4,0,0,Math.PI*2);ctx.fill();}
+  const pollAlpha=Math.min(0.25,P/4000);
+  ctx.fillStyle=`rgba(200,150,40,${pollAlpha})`;ctx.beginPath();ctx.roundRect(35,87,W-70,90,0);ctx.fill();
+  const cx=W/2;
+  ctx.fillStyle='#0C447C';ctx.beginPath();ctx.roundRect(cx-20,14,40,24,6);ctx.fill();
+  beam(ctx,cx,38,cx,88,'#1D9E75',2.5);
+  for(let i=0;i<5;i++){const ang=-0.45+(i/4)*0.9,fy=95+Math.random()*60,fx=cx+Math.sin(ang)*45;ctx.save();ctx.globalAlpha=0.4+Math.sin(af*0.15+i)*0.2;ctx.strokeStyle='#5DCAA5';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(cx,88);ctx.lineTo(fx,fy);ctx.stroke();ctx.fillStyle='#9FE1CB';ctx.beginPath();ctx.arc(fx,fy,2.5,0,Math.PI*2);ctx.fill();ctx.restore();}
+  const tds=Math.round(150+P/5),tss=Math.round(30+P/15);
+  ctx.fillStyle='#E1F5EE';ctx.beginPath();ctx.roundRect(W-135,55,115,64,6);ctx.fill();
+  ctx.fillStyle='#0F6E56';ctx.font='10px sans-serif';
+  ctx.fillText('TDS: '+tds+' mg/L',W-130,72);ctx.fillText('TSS: '+tss+' mg/L',W-130,88);
+  const q=tds<300&&tss<50?'Clean':tds<500&&tss<150?'Moderate':'Polluted';
+  ctx.fillStyle=q==='Clean'?'#0F6E56':q==='Moderate'?'#854F0B':'#A32D2D';
+  ctx.font='bold 12px sans-serif';ctx.fillText('Status: '+q,W-130,108);
+  lbl(ctx,'UV laser (355 nm)',cx+24,32);lbl(ctx,'Fluorescence returns',cx+24,68);lbl(ctx,'Water body',48,48);lbl(ctx,'Contaminant plume',50,148);
+}
+
+function drawSoil(ctx,W,H){
+  af=(af+1)%60;
+  const P=+document.getElementById('sl-power').value;
+  ctx.fillStyle='#412402';ctx.beginPath();ctx.roundRect(0,H-50,W,50,0);ctx.fill();
+  ctx.fillStyle='#633806';ctx.beginPath();ctx.roundRect(0,H-68,W,20,0);ctx.fill();
+  ctx.fillStyle='#3B6D11';ctx.beginPath();ctx.roundRect(0,H-74,W,8,0);ctx.fill();
+  const tx=W/2,ty=H-68;
+  ctx.fillStyle='#5F5E5A';ctx.beginPath();ctx.roundRect(tx-22,ty-22,44,22,4);ctx.fill();
+  beam(ctx,tx,ty-22,tx,ty,'#639922',3);
+  if(af<30){ctx.save();ctx.globalAlpha=1-(af/30)*0.55;ctx.fillStyle='#FCDE5A';ctx.beginPath();ctx.ellipse(tx,ty,5,7,0,0,Math.PI*2);ctx.fill();for(let i=0;i<7;i++){const ang=(i/7)*Math.PI*2,r=5+Math.random()*16;ctx.strokeStyle='#EF9F27';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(tx+Math.cos(ang)*r,ty+Math.sin(ang)*r*0.5);ctx.stroke();}ctx.restore();}
+  const specW=170,specH=55,specX=W-specW-15,specY=18;
+  ctx.fillStyle='#2C2C2A';ctx.beginPath();ctx.roundRect(specX,specY,specW,specH,6);ctx.fill();
+  [{n:'Pb',x:.12,c:'#E24B4A'},{n:'Cd',x:.3,c:'#EF9F27'},{n:'Fe',x:.5,c:'#5DCAA5'},{n:'Ca',x:.68,c:'#85B7EB'},{n:'Cu',x:.84,c:'#AFA9EC'},{n:'Mn',x:.96,c:'#9FE1CB'}].forEach(el=>{
+    const bx=specX+8+el.x*150,bh=(15+Math.random()*28)*(P/1500);
+    ctx.fillStyle=el.c;ctx.fillRect(bx-4,specY+specH-10-bh,8,Math.max(2,bh));
+    ctx.fillStyle='#888780';ctx.font='9px sans-serif';ctx.fillText(el.n,bx-4,specY+specH-1);
+  });
+  const ph=+(5.5+P/2000*2.5).toFixed(1);
+  ctx.fillStyle='#EAF3DE';ctx.beginPath();ctx.roundRect(15,18,80,36,6);ctx.fill();
+  ctx.fillStyle='#3B6D11';ctx.font='10px sans-serif';ctx.fillText('Soil pH',20,34);
+  ctx.fillStyle=ph<6?'#A32D2D':ph<7.5?'#3B6D11':'#854F0B';ctx.font='bold 14px sans-serif';ctx.fillText(ph,20,52);
+  lbl(ctx,'LIBS probe',tx+26,ty-12);lbl(ctx,'Emission spectrum →',specX-108,specY+specH/2+4);lbl(ctx,'Soil sample',60,H-78);
+}
+
+function drawLidar(ctx,W,H){
+  af=(af+1)%100;
+  ctx.fillStyle='rgba(14,44,83,0.1)';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#27500A';ctx.beginPath();ctx.moveTo(0,H);[[0,148],[65,140],[135,155],[195,132],[275,147],[360,128],[430,152],[510,138],[570,133],[W,148],[W,H]].forEach(([x,y])=>ctx.lineTo(x,y));ctx.fill();
+  [[185,140],[295,147],[430,140],[540,136]].forEach(([tx,ty])=>{ctx.fillStyle='#173404';ctx.beginPath();ctx.moveTo(tx-9,ty);ctx.lineTo(tx,ty-26);ctx.lineTo(tx+9,ty);ctx.fill();ctx.beginPath();ctx.moveTo(tx-6,ty-14);ctx.lineTo(tx,ty-37);ctx.lineTo(tx+6,ty-14);ctx.fill();});
+  const sx=70,sy=46;
+  ctx.fillStyle='#0C447C';ctx.beginPath();ctx.roundRect(sx-16,sy-11,32,22,6);ctx.fill();
+  ctx.fillStyle='#85B7EB';ctx.beginPath();ctx.arc(sx,sy,3.5,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<8;i++){const ang=-0.42+(i/7)*0.84,dist=55+((af+i*12)%90)*1.6,bx=sx+Math.sin(ang)*dist,by=sy+Math.cos(ang)*dist,alpha=1-dist/180;ctx.save();ctx.globalAlpha=Math.max(0,alpha);ctx.strokeStyle='#85B7EB';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(bx,by);ctx.stroke();ctx.setLineDash([]);if(dist>45&&dist<148){ctx.fillStyle='#378ADD';ctx.beginPath();ctx.arc(bx,by,2.2,0,Math.PI*2);ctx.fill();}ctx.restore();}
+  lbl(ctx,'Airborne LiDAR',sx+20,sy-4);lbl(ctx,'Pulsed ToF beams',sx+20,sy+14);lbl(ctx,'3D point cloud',60,H-5);
+}
+
+function drawUV(ctx,W,H){
+  af=(af+1)%80;
+  const P=+document.getElementById('sl-power').value;
+  ctx.fillStyle='rgba(80,70,160,0.07)';ctx.fillRect(0,0,W,H);
+  const sunX=W-65,sunY=42,pulse=0.6+0.35*Math.sin(af*0.15);
+  ctx.save();ctx.globalAlpha=pulse*0.16;ctx.fillStyle='#EF9F27';ctx.beginPath();ctx.arc(sunX,sunY,46,0,Math.PI*2);ctx.fill();ctx.restore();
+  ctx.fillStyle='#FAC775';ctx.beginPath();ctx.arc(sunX,sunY,20,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#FCDE5A';ctx.beginPath();ctx.arc(sunX,sunY,12,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<8;i++){const ang=Math.PI*0.5+(i-3.5)*0.2,r1=24,r2=40+Math.sin(af*0.1+i)*4;ctx.save();ctx.globalAlpha=0.45+pulse*0.3;ctx.strokeStyle='#EF9F27';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(sunX+Math.cos(ang)*r1,sunY+Math.sin(ang)*r1);ctx.lineTo(sunX+Math.cos(ang)*r2,sunY+Math.sin(ang)*r2);ctx.stroke();ctx.restore();}
+  for(let i=0;i<10;i++){const ux=45+i*((W-140)/9),uvA=(0.12+0.12*Math.sin(af*0.08+i))*Math.min(1,P/800);ctx.save();ctx.globalAlpha=uvA;ctx.strokeStyle='#7F77DD';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(sunX,sunY+20);ctx.lineTo(ux,H-36);ctx.stroke();ctx.restore();}
+  ctx.save();ctx.globalAlpha=0.22;ctx.fillStyle='#5DCAA5';ctx.fillRect(0,62,W,18);ctx.restore();
+  lbl(ctx,'Ozone layer',10,74);
+  const gsx=78,gsy=H-48;
+  ctx.fillStyle='#3C3489';ctx.beginPath();ctx.roundRect(gsx-18,gsy-14,36,28,6);ctx.fill();
+  beam(ctx,gsx,gsy-14,gsx,80,'#7F77DD',2);
+  ctx.save();ctx.strokeStyle='#AFA9EC';ctx.lineWidth=1.1;ctx.setLineDash([4,5]);ctx.lineDashOffset=-(af*2)%20;ctx.beginPath();ctx.moveTo(gsx,80);ctx.lineTo(gsx,gsy-16);ctx.stroke();ctx.restore();
+  const uvIdx=Math.min(11,Math.round(2+P/250));
+  ctx.fillStyle='#EEEDFE';ctx.beginPath();ctx.roundRect(gsx+26,gsy-18,78,38,6);ctx.fill();
+  ctx.fillStyle='#3C3489';ctx.font='10px sans-serif';ctx.fillText('UV index',gsx+32,gsy-4);
+  ctx.fillStyle=uvIdx>6?'#A32D2D':uvIdx>3?'#854F0B':'#3C3489';ctx.font='bold 14px sans-serif';ctx.fillText(uvIdx,gsx+32,gsy+14);
+  lbl(ctx,'UV-LiDAR',gsx+110,gsy-6);lbl(ctx,'UV backscatter',gsx+26,88);lbl(ctx,'Sun',sunX+28,sunY);
+}
+
+const drawFns={air:drawAir,water:drawWater,soil:drawSoil,lidar:drawLidar,uv:drawUV};
+
+function render(){
+  const{ctx,W,H}=getCtx();ctx.clearRect(0,0,W,H);
+  drawFns[current](ctx,W,H);
+  rafId=requestAnimationFrame(render);
+}
+
+let chartTick=0;
+function chartLoop(){
+  chartTick++;
+  if(chartTick%60===0) pushChartData();
+  setTimeout(chartLoop,500);
+}
+
+setApp('air');
+render();
+chartLoop();
+</script>
